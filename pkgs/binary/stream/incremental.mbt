@@ -10,7 +10,7 @@ priv struct EncodedContainer {
 /// open containers and their symbol context are retained. Provide `symbols`
 /// before using unknown local IDs or shared imports inside a container.
 struct IncrementalWriter {
-  sink : &@io.Writer
+  sink : &@io.BinaryWriter
   state : @ion.WriterState
   symbols : @ion.SymbolTable
   containers : Array[EncodedContainer]
@@ -20,7 +20,7 @@ struct IncrementalWriter {
 
 ///|
 pub fn IncrementalWriter::new(
-  sink : &@io.Writer,
+  sink : &@io.BinaryWriter,
   symbols~ : @ion.SymbolTable = @ion.SymbolTable::system(),
 ) -> IncrementalWriter {
   {

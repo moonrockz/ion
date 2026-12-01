@@ -3,7 +3,7 @@
 /// retained state is proportional to depth plus the supplied symbol context.
 /// Provide `symbols` before writing unknown symbol IDs/import locations.
 struct IncrementalWriter {
-  sink : &@io.Writer
+  sink : &@io.BinaryWriter
   state : @ion.WriterState
   symbols : @ion.SymbolTable
   pretty : Bool
@@ -12,7 +12,7 @@ struct IncrementalWriter {
 
 ///|
 pub fn IncrementalWriter::new(
-  sink : &@io.Writer,
+  sink : &@io.BinaryWriter,
   pretty~ : Bool = false,
   symbols~ : @ion.SymbolTable = @ion.SymbolTable::system(),
 ) -> IncrementalWriter {

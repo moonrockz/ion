@@ -9,7 +9,7 @@ hierarchical data serialization format — and
 > encodings, **Ion Hash** (Ion Hash 1.0 over SHA-256), **Ion Schema 1.0 and
 > 2.0** validation, and **JSON interoperability** are implemented and tested,
 > with asynchronous streaming readers and writers for both encodings over
-> `moonbitlang/async`.
+> `moonbitlang/core/async`.
 
 ## Installation
 
@@ -38,10 +38,10 @@ Each package has a README with checked examples, linked below.
 | ------------- | ------------- | ---------------------- | ------- |
 | `@ion` (core) | [`pkgs/ion`](pkgs/ion/README.mbt.md)    | `moonrockz/ion/ion`    | Core data model: Ion types, values, annotations, decimals, timestamps, symbol tokens |
 | `@text`       | [`pkgs/text`](pkgs/text/README.mbt.md)   | `moonrockz/ion/text`   | Ion text reader and writer                              |
-| `@text/stream` | [`pkgs/text/stream`](pkgs/text/stream/README.mbt.md) | `moonrockz/ion/text/stream` | Ion text readers and writers over asynchronous IO (`moonbitlang/async`) |
+| `@text/stream` | [`pkgs/text/stream`](pkgs/text/stream/README.mbt.md) | `moonrockz/ion/text/stream` | Ion text readers and writers over asynchronous IO (`moonbitlang/core/async`) |
 | `@hash`       | [`pkgs/hash`](pkgs/hash/README.mbt.md)   | `moonrockz/ion/hash`   | Ion Hash 1.0: an encoding-independent hash of an Ion value |
 | `@binary`     | [`pkgs/binary`](pkgs/binary/README.mbt.md) | `moonrockz/ion/binary` | Ion binary codec: values, containers, annotations, and local symbol tables |
-| `@binary/stream` | [`pkgs/binary/stream`](pkgs/binary/stream/README.mbt.md) | `moonrockz/ion/binary/stream` | The Ion binary codec over asynchronous IO (`moonbitlang/async`) |
+| `@binary/stream` | [`pkgs/binary/stream`](pkgs/binary/stream/README.mbt.md) | `moonrockz/ion/binary/stream` | The Ion binary codec over asynchronous IO (`moonbitlang/core/async`) |
 | `@schema`     | [`pkgs/schema`](pkgs/schema/README.mbt.md) | `moonrockz/ion/schema` | Ion Schema model, loader, and validator                 |
 | `@json`       | [`pkgs/json`](pkgs/json/README.mbt.md)   | `moonrockz/ion/json`   | JSON interoperability: `IonValue` ⇄ core `Json`          |
 | `@cli`        | [`pkgs/cli`](pkgs/cli/README.mbt.md) | `moonrockz/ion/cli` | The command line's commands, runnable with any streams |
@@ -154,7 +154,7 @@ binary, from a file or from stdin) through `@text/stream` and
 `@binary/stream`: each value is read, handled, and dropped in turn, so memory
 stays proportional to the largest value rather than to the input. An error
 stops the command after the values before it are handled. The CLI builds for
-the `native` and `wasm` targets, which `moonbitlang/async` supports.
+the `native` and `wasm` targets, which `moonbitlang/core/async` supports.
 
 ## Parsing APIs
 
@@ -182,17 +182,17 @@ let tokens = @text.tokenize("int32::12")           // CST tokens
 
 ### Streaming Ion text
 
-`@text/stream` reads and writes Ion text over `moonbitlang/async` byte
+`@text/stream` reads and writes Ion text over `moonbitlang/core/async` byte
 sources and sinks. The reader decodes the UTF-8 as it arrives and parses one
 top-level value at a time, so memory stays proportional to the largest value,
 not to the stream:
 
 ```moonbit skip nocheck
-let reader = @stream.TextReader::new(source) // moonrockz/ion/text/stream; any &@io.Reader
+let reader = @stream.TextReader::new(source) // moonrockz/ion/text/stream; any &@io.BinaryReader
 while reader.next() is Some(value) {
   println(@text.write_ion(value))
 }
-let writer = @stream.TextWriter::new(sink) // any &@io.Writer
+let writer = @stream.TextWriter::new(sink) // any &@io.BinaryWriter
 writer.write(value)                        // one value per line
 @stream.write_all(sink, values, pretty=true)
 ```

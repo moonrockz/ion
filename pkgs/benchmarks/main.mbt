@@ -4,11 +4,34 @@ struct CountingSink {
 }
 
 ///|
-impl @io.Writer for CountingSink with fn write_once(self, _data, offset~, len~) {
+impl @io.BinaryWriterImpl for CountingSink with fn raw_write_impl(
+  self,
+  _data,
+  offset~,
+  len~,
+) {
   ignore(offset)
   self.count += len
   len
 }
+
+///|
+impl @io.BinaryWriterImpl for CountingSink with fn name(_) {
+  "CountingSink"
+}
+
+///|
+impl @io.BinaryWriterImpl for CountingSink with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for CountingSink with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for CountingSink
 
 ///|
 fn source(bytes : Bytes) -> @io.MemoryReader {

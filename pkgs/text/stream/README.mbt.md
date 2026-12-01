@@ -1,16 +1,16 @@
 # Streaming Ion text (`moonrockz/ion/text/stream`)
 
-Reads and writes Ion text over `moonbitlang/async` byte sources and sinks, one
+Reads and writes Ion text over `moonbitlang/core/async` byte sources and sinks, one
 top-level value at a time, so memory stays proportional to the largest value
 rather than to the stream.
 
-- `TextReader` pulls `IonValue`s from any `&@io.Reader`, decoding the text as
+- `TextReader` pulls `IonValue`s from any `&@io.BinaryReader`, decoding the text as
   it arrives, including characters split across reads. Its first octets show
   the encoding: UTF-8, UTF-16, or UTF-32, with or without a byte order mark
   (see `@text.detect_encoding`).
 - `TextEventReader` pulls the `@text.IonEvent` stream instead.
 - `TextWriter` and `write_all` encode values as UTF-8 text to any
-  `&@io.Writer`.
+  `&@io.BinaryWriter`.
 
 The reader yields the values `@text.read_ion_datagram` returns for the whole
 text, applying version markers and local symbol tables as they arrive. It
@@ -92,10 +92,33 @@ struct Collected {
 }
 
 ///|
-impl @io.Writer for Collected with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Collected with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.written = self.written + data[offset:offset + len].to_owned()
   len
 }
+
+///|
+impl @io.BinaryWriterImpl for Collected with fn name(_) {
+  "Collected"
+}
+
+///|
+impl @io.BinaryWriterImpl for Collected with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Collected with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for Collected
 
 ///|
 async test "write values one at a time" {

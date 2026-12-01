@@ -13,7 +13,7 @@
 ///|
 /// A reader that pulls Ion binary values from an async byte source.
 struct BinaryReader {
-  source : &@io.Reader
+  source : &@io.BinaryReader
   table : @ion.SymbolTable
   fuel : @ion.Fuel
   /// Octets not yet decoded, from `start` on, and then `arrived`.
@@ -33,18 +33,18 @@ struct BinaryReader {
 /// `catalog` supplies the shared symbol tables that local symbol tables
 /// import.
 pub fn BinaryReader::new(
-  source : &@io.Reader,
+  source : &@io.BinaryReader,
   prefix~ : Bytes = b"",
   catalog~ : @ion.Catalog = @ion.Catalog::new(),
   fuel~ : @ion.Fuel = Unlimited,
 ) -> BinaryReader {
   let arrived = @buffer.Buffer()
-  arrived.write_bytes(prefix)
+  arrived.write_bytesview(prefix)
   {
     source,
     table: @ion.SymbolTable::system(catalog~),
     fuel,
-    buffer: Bytes::new(0),
+    buffer: b"",
     start: 0,
     arrived,
     needed: 1,
@@ -129,11 +129,17 @@ fn BinaryReader::pending(self : BinaryReader) -> BytesView {
 ///|
 /// Read one more chunk from the source into the arrived octets.
 async fn BinaryReader::fill(self : BinaryReader) -> Unit {
-  let chunk = self.source.read_some(max_len=read_size) catch {
+  let buffer : FixedArray[Byte] = FixedArray::make(read_size, 0)
+  let count = self.source.read_into(buffer.mut_view()) catch {
     _ => raise @ion.IonError::Syntax("the Ion binary stream could not be read")
   }
+  let chunk = if count > 0 {
+    Some(Bytes::from_array(buffer[:count]))
+  } else {
+    None
+  }
   match chunk {
-    Some(bytes) if bytes.length() > 0 => self.arrived.write_bytes(bytes)
+    Some(bytes) if bytes.length() > 0 => self.arrived.write_bytesview(bytes)
     _ => self.eof = true
   }
 }

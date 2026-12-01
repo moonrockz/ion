@@ -2,11 +2,11 @@
 package "moonrockz/ion/cli"
 
 import {
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/io",
 }
 
 // Values
-pub async fn run(Array[String], &@io.Reader, &@io.Writer, &@io.Writer) -> Int32
+pub async fn run(Array[String], &@io.BinaryReader, &@io.BinaryWriter, &@io.BinaryWriter) -> Int32
 
 // Errors
 

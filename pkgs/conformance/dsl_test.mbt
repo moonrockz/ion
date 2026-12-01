@@ -165,7 +165,7 @@ fn octets_of(values : Array[@ion.IonValue]) -> Bytes raise {
             digits[index * 2],
             digits[index * 2 + 1],
           ])
-          octets.push(@string.parse_int(pair, base=16).to_byte())
+          octets.push(@string.parse_int(pair, radix=16).to_byte())
         }
       }
       _ => fail("expected octets: \{show([value])}")

@@ -1,11 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.4",
-  "moonbitlang/async@0.22.4/process",
-  "moonbitlang/x@0.5.7/sys",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
-  "moonrockz/moonspec@0.12.0/async" @moonspec,
-  "moonrockz/expect@0.6.1",
+  "moonrockz/moonspec@0.13.0/async" @moonspec,
+  "moonrockz/expect@0.8.0",
 }
 ----
 
@@ -63,7 +62,7 @@ fn unset_result(code : Int32) -> Result[Unit, String] {
 
 ///|
 async fn run_command(command : Command) -> Int32 {
-  @process.run(command.program, command.args) catch {
+  @process.run(command.program, command.args).exit_code catch {
     error => {
       eprintln("\{command.program}: \{error}")
       127
@@ -142,5 +141,5 @@ async fn main {
       2
     }
   }
-  @sys.exit(code)
+  @env.exit(code)
 }

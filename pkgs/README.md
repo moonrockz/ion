@@ -95,4 +95,4 @@ $ echo $?
   parses the arguments.
 - `fromjson` reads its whole input, since a JSON document is one value.
 - The tool builds for the `native` and `wasm` targets, which
-  `moonbitlang/async` supports for files and stdin.
+  `moonbitlang/core/async` supports for files and stdin.

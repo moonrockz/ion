@@ -58,20 +58,20 @@ pub(all) suberror FromIonError {
   TypeMismatch(
     path~ : Array[PathSegment],
     expected~ : IonType,
-    actual~ : IonValueKind
+    actual~ : IonValueKind,
   )
   /// The value has the right Ion type but does not fit the target.
   OutOfRange(
     path~ : Array[PathSegment],
     actual~ : IonValueKind,
-    range~ : ValueRange
+    range~ : ValueRange,
   )
   /// A list or string has the wrong number of elements or characters for a
   /// tuple or a `Char`.
   WrongLength(
     path~ : Array[PathSegment],
     actual~ : IonValueKind,
-    expected~ : Int32
+    expected~ : Int32,
   )
   /// A struct repeats a field name that the target can hold only once.
   DuplicateField(path~ : Array[PathSegment], name~ : String)

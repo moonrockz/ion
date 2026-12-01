@@ -217,10 +217,33 @@ struct Octets {
 }
 
 ///|
-impl @io.Writer for Octets with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Octets with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.written = self.written + data[offset:offset + len].to_owned()
   len
 }
+
+///|
+impl @io.BinaryWriterImpl for Octets with fn name(_) {
+  "Octets"
+}
+
+///|
+impl @io.BinaryWriterImpl for Octets with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Octets with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for Octets
 
 ///|
 /// Check that the async writers write the octets of the sync writers.

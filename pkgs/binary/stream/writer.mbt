@@ -7,7 +7,7 @@
 ///
 /// A buffered writer is flushed by its owner, not here.
 pub async fn write_all(
-  writer : &@io.Writer,
+  writer : &@io.BinaryWriter,
   values : Array[@ion.IonValue],
 ) -> Unit {
   let symbols = @binary.symbols_for_values(values)
@@ -35,7 +35,7 @@ pub async fn write_all(
 /// their shared-table identity. The next value starts another context so its
 /// local IDs cannot alias those imports.
 struct BinaryWriter {
-  sink : &@io.Writer
+  sink : &@io.BinaryWriter
   mut symbols : @ion.SymbolTable
   /// The highest symbol ID reserved with unknown text in this context.
   mut reserved : Int32
@@ -44,7 +44,7 @@ struct BinaryWriter {
 
 ///|
 /// A writer to `sink`.
-pub fn BinaryWriter::new(sink : &@io.Writer) -> BinaryWriter {
+pub fn BinaryWriter::new(sink : &@io.BinaryWriter) -> BinaryWriter {
   { sink, symbols: @ion.SymbolTable::system(), reserved: 9, started: false, }
 }
 

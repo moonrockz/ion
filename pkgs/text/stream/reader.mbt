@@ -17,7 +17,7 @@
 /// A reader that pulls Ion text values from an async byte source of UTF-8
 /// text.
 struct TextReader {
-  source : &@io.Reader
+  source : &@io.BinaryReader
   /// Decoded text not yet parsed, from `start` on, and then `arrived`.
   mut text : String
   mut start : Int32
@@ -46,7 +46,7 @@ struct TextReader {
 /// `catalog` supplies the shared symbol tables that local symbol tables
 /// import.
 pub fn TextReader::new(
-  source : &@io.Reader,
+  source : &@io.BinaryReader,
   prefix~ : Bytes = b"",
   catalog~ : @ion.Catalog = @ion.Catalog::new(),
   fuel~ : @ion.Fuel = Unlimited,
@@ -134,8 +134,14 @@ fn TextReader::append(self : TextReader, decoded : String) -> Unit {
 /// Read one more chunk from the source and append its text, keeping back the
 /// octets of a character that the chunk splits.
 async fn TextReader::fill(self : TextReader) -> Unit {
-  let chunk = self.source.read_some(max_len=read_size) catch {
+  let buffer : FixedArray[Byte] = FixedArray::make(read_size, 0)
+  let count = self.source.read_into(buffer.mut_view()) catch {
     _ => raise @ion.IonError::Syntax("the Ion text stream could not be read")
+  }
+  let chunk = if count > 0 {
+    Some(Bytes::from_array(buffer[:count]))
+  } else {
+    None
   }
   let mut octets = match chunk {
     Some(bytes) if bytes.length() > 0 => self.partial + bytes

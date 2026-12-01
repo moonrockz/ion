@@ -5,9 +5,9 @@ The commands of the `ion` executable, behind one function:
 ```mbt nocheck
 pub async fn run(
   args : Array[String],  // without the program name
-  stdin : &@io.Reader,
-  stdout : &@io.Writer,
-  stderr : &@io.Writer,
+  stdin : &@io.BinaryReader,
+  stdout : &@io.BinaryWriter,
+  stderr : &@io.BinaryWriter,
 ) -> Int                 // the exit status
 ```
 
@@ -28,10 +28,33 @@ struct Sink {
 }
 
 ///|
-impl @io.Writer for Sink with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Sink with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.written = self.written + data[offset:offset + len].to_owned()
   len
 }
+
+///|
+impl @io.BinaryWriterImpl for Sink with fn name(_) {
+  "Sink"
+}
+
+///|
+impl @io.BinaryWriterImpl for Sink with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Sink with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for Sink
 
 ///|
 async test "run a command with in-memory streams" {

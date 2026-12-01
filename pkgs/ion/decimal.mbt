@@ -227,7 +227,7 @@ fn parse_digits_to_bigint(digits : String, negative : Bool) -> BigInt {
   if digits.is_empty() {
     return BigInt::from_int(0)
   }
-  let magnitude = @string.parse_bigint(digits, base=10) catch {
+  let magnitude = @string.parse_bigint(digits, radix=10) catch {
     _ => BigInt::from_int(0)
   }
   if negative {

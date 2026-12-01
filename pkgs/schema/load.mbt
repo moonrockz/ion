@@ -1023,7 +1023,7 @@ async fn Context::base_types(
   if visiting.contains(definition) {
     return []
   }
-  visiting.add(definition)
+  visiting.insert(definition)
   match self.loader.definitions.get(definition) {
     Some((fields, ctx)) =>
       match field_value(fields, "type") {

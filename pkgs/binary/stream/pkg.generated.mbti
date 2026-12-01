@@ -2,32 +2,32 @@
 package "moonrockz/ion/binary/stream"
 
 import {
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/io",
   "moonrockz/ion/ion",
   "moonrockz/ion/text",
 }
 
 // Values
-pub async fn write_all(&@io.Writer, Array[@ion.Ion]) -> Unit
+pub async fn write_all(&@io.BinaryWriter, Array[@ion.Ion]) -> Unit
 
 // Errors
 
 // Types and methods
 type BinaryEventReader
-pub fn BinaryEventReader::new(&@io.Reader, prefix? : Bytes, catalog? : @ion.Catalog, fuel? : @ion.Fuel) -> Self
+pub fn BinaryEventReader::new(&@io.BinaryReader, prefix? : Bytes, catalog? : @ion.Catalog, fuel? : @ion.Fuel) -> Self
 pub async fn BinaryEventReader::next(Self) -> @text.IonEvent?
 
 type BinaryReader
-pub fn BinaryReader::new(&@io.Reader, prefix? : Bytes, catalog? : @ion.Catalog, fuel? : @ion.Fuel) -> Self
+pub fn BinaryReader::new(&@io.BinaryReader, prefix? : Bytes, catalog? : @ion.Catalog, fuel? : @ion.Fuel) -> Self
 pub async fn BinaryReader::next(Self) -> @ion.Ion?
 
 type BinaryWriter
-pub fn BinaryWriter::new(&@io.Writer) -> Self
+pub fn BinaryWriter::new(&@io.BinaryWriter) -> Self
 pub async fn BinaryWriter::write(Self, @ion.Ion) -> Unit
 
 type IncrementalWriter
 pub async fn IncrementalWriter::finish(Self) -> Unit
-pub fn IncrementalWriter::new(&@io.Writer, symbols? : @ion.SymbolTable) -> Self
+pub fn IncrementalWriter::new(&@io.BinaryWriter, symbols? : @ion.SymbolTable) -> Self
 pub fn IncrementalWriter::set_annotations(Self, Array[@ion.SymbolToken]) -> Unit raise @ion.IonError
 pub fn IncrementalWriter::set_field_name(Self, @ion.SymbolToken) -> Unit raise @ion.IonError
 pub fn IncrementalWriter::step_in(Self, @ion.IonType) -> Unit raise @ion.IonError

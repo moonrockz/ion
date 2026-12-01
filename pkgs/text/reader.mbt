@@ -797,7 +797,7 @@ fn parse_decimal_int(token : StringView) -> BigInt raise @ion.IonError {
   if digits.length() > 1 && digits[0] == '0' {
     raise @ion.IonError::Syntax("leading zeros are not allowed in an integer")
   }
-  let value = @string.parse_bigint(digits, base=10) catch {
+  let value = @string.parse_bigint(digits, radix=10) catch {
     _ => raise @ion.IonError::Syntax("invalid integer literal")
   }
   if negative {
@@ -819,7 +819,7 @@ fn parse_radix_int(
   if digits.is_empty() {
     raise @ion.IonError::Syntax("radix-prefixed integer has no digits")
   }
-  let value = @string.parse_bigint(digits, base=radix) catch {
+  let value = @string.parse_bigint(digits, radix~) catch {
     _ => raise @ion.IonError::Syntax("invalid radix-prefixed integer literal")
   }
   if negative {

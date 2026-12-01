@@ -1,13 +1,13 @@
 ----
 import {
-  "moonbitlang/async@0.22.4",
-  "moonbitlang/async@0.22.4/process",
-  "moonbitlang/async@0.22.4/fs",
-  "moonbitlang/x@0.5.7/sys",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
-  "moonrockz/moonspec@0.12.0/async" @moonspec,
-  "moonrockz/expect@0.6.1",
+  "moonrockz/moonspec@0.13.0/async" @moonspec,
+  "moonrockz/expect@0.8.0",
 }
 ----
 
@@ -289,7 +289,7 @@ fn listing_line(name : String, size : Int64) -> String {
 ///|
 fn fail_with(message : String) -> Unit {
   eprintln("Error: \{message}")
-  @sys.exit(1)
+  @env.exit(1)
 }
 
 ///|
@@ -301,10 +301,10 @@ async fn stdout_of(
   extra_env~ : Map[String, String] = {},
 ) -> (Int32, String) {
   // Collect stderr only to discard it; this needs no null device.
-  let (code, out, _) = @process.collect_output(cmd, args, cwd?, extra_env~) catch {
+  let (code, out, _) = collect_output(cmd, args, cwd?, extra_env~) catch {
     _ => (1, b"", b"")
   }
-  (code, out.text())
+  (code, @utf8.decode(out))
 }
 
 ///|
@@ -349,13 +349,13 @@ async fn run_plan() -> Unit {
     FromTag(version) => version
     FromCommits => computed_version()
   }
-  let module_version = mod_version(@fs.read_file("moon.mod").text())
+  let module_version = mod_version(@fs.read_text("moon.mod"))
   match decide_plan(version, module_version, tag_exists(version)) {
     Err(message) => fail_with(message)
     Ok(plan) =>
       match @env.get_env_var("GITHUB_OUTPUT") {
         Some(path) if path != "" =>
-          @fs.write_file(
+          @fs.write_text(
             path,
             plan_outputs(plan),
             create_mode=OpenOrCreate,
@@ -368,16 +368,16 @@ async fn run_plan() -> Unit {
 
 ///|
 async fn run_notes(version : String?) -> Unit {
-  let code = @process.run("git", notes_command(version))
+  let code = @process.run("git", notes_command(version)).exit_code
   if code != 0 {
-    @sys.exit(code)
+    @env.exit(code)
   }
 }
 
 ///|
 async fn run_tag(version : String) -> Unit {
   for i in tag_invocations(version) {
-    let code = @process.run(i.program, i.args)
+    let code = @process.run(i.program, i.args).exit_code
     if code != 0 {
       fail_with("`\{invocation_line(i)}` failed with exit code \{code}")
     }
@@ -401,8 +401,8 @@ async fn run_credentials() -> Unit {
     }
   }
   let dir = "\{home}/.moon"
-  @fs.mkdir(dir, recursive=true, allow_exist=true)
-  @fs.write_file("\{dir}/credentials.json", credentials_json(token))
+  @fs.mkdir(dir, recursive=true, allow_existing=true)
+  @fs.write_text("\{dir}/credentials.json", credentials_json(token))
   println("Mooncakes credentials written to ~/.moon/credentials.json")
 }
 
@@ -419,9 +419,9 @@ async fn run_assets() -> Unit {
     fail_with(message)
     return
   }
-  @fs.mkdir(release_dir, recursive=true, allow_exist=true)
+  @fs.mkdir(release_dir, recursive=true, allow_existing=true)
   for asset in assets {
-    @fs.write_file(asset.target, @fs.read_file(asset.source))
+    @fs.write_binary(asset.target, @fs.read_binary(asset.source))
     if asset.executable {
       @fs.chmod(asset.target, 0o755)
     }
@@ -442,7 +442,7 @@ async fn main {
     Some(Assets) => run_assets()
     None => {
       eprintln(usage)
-      @sys.exit(2)
+      @env.exit(2)
     }
   }
 }
@@ -698,9 +698,9 @@ async test "release notes come from git-cliff in a real repository" {
   }
   let path = @env.get_env_var("PATH").unwrap_or("")
   let env = { "PATH": "\{tool_dir}:\{path}" }
-  let cliff_toml = @fs.read_file("../cliff.toml")
+  let cliff_toml = @fs.read_text("../cliff.toml")
   let repo = @fs.tmpdir(prefix="ion-release-notes")
-  defer @fs.rmdir(repo, recursive=true)
+  defer @fs.remove(repo, recursive=true)
   async fn git(args : Array[String]) -> Unit {
     let (code, _) = stdout_of("git", args, cwd=repo, extra_env=env)
     if code != 0 {
@@ -719,7 +719,7 @@ async test "release notes come from git-cliff in a real repository" {
   git(["config", "user.name", "Release test"])
   git(["config", "user.email", "release-test@example.invalid"])
   git(["config", "commit.gpgsign", "false"])
-  @fs.write_file("\{repo}/cliff.toml", cliff_toml)
+  @fs.write_text("\{repo}/cliff.toml", cliff_toml)
   git(["add", "cliff.toml"])
   git(["commit", "-m", "feat: previous release feature"])
   git(["tag", "v0.1.0"])
@@ -740,4 +740,23 @@ async test "release notes come from git-cliff in a real repository" {
   @expect.expect(tagged.contains("[0.2.0]")).to_equal(true)
   @expect.expect(tagged.contains("Current release fix")).to_equal(true)
   @expect.expect(tagged.contains("Previous release feature")).to_equal(false)
+}
+
+///|
+/// Run a command to completion and collect its exit code, stdout and stderr.
+async fn collect_output(
+  program : String,
+  args : Array[String],
+  cwd? : StringView,
+  extra_env? : Map[String, String],
+) -> (Int32, Bytes, Bytes) {
+  let result = @process.run(
+    program,
+    args,
+    cwd?,
+    extra_env?,
+    stdout=Collect,
+    stderr=Collect,
+  )
+  (result.exit_code, result.stdout_binary(), result.stderr_binary())
 }

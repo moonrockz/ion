@@ -54,10 +54,12 @@ moonrockz/ion
 
 ## Library Dependencies
 
-Treat `moonbitlang/core`, `moonbitlang/x` and `moonbitlang/async` as the
-MoonBit core library. Look in them first before you write a helper or add a
-third-party dependency. `moonbitlang/core` ships with the toolchain; keep `x`
-and `async` on their latest release when you bump the toolchain.
+Treat `moonbitlang/core` (which includes `moonbitlang/core/async`) and
+`moonbitlang/x` as the MoonBit core library. Look in them first before you
+write a helper or add a third-party dependency. `moonbitlang/core` ships with
+the toolchain; keep `x` on its latest release when you bump the toolchain. Do
+not add the standalone `moonbitlang/async` module: it conflicts with
+`moonbitlang/core/async` in the same executable.
 
 Org test libraries, added to a package's test imports when a test first needs
 them:
