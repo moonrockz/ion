@@ -119,7 +119,7 @@ async test "an empty stream yields no values" {
 ///|
 async test "a closed value is read before the stream sends more" {
   @async.with_task_group(async fn(group) {
-    let (read, write) = @io.pipe()
+    let (read, write) = @io.memory_pipe()
     defer read.close()
     // The writer stays open, so the reader sees no end of the stream.
     defer write.close()
@@ -183,7 +183,7 @@ async test "the event reader matches the sync event reader" {
 
 ///|
 async test "the event reader frames an empty stream as a document" {
-  let reader = @stream.TextEventReader::new(reader_of(Bytes::new(0)))
+  let reader = @stream.TextEventReader::new(reader_of(b""))
   assert_eq(event_names(reader), ["DocumentStart", "DocumentEnd"])
 }
 
@@ -194,18 +194,41 @@ struct Collector {
 }
 
 ///|
-impl @io.Writer for Collector with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Collector with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.bytes = self.bytes + data[offset:offset + len].to_owned()
   len
 }
 
 ///|
+impl @io.BinaryWriterImpl for Collector with fn name(_) {
+  "Collector"
+}
+
+///|
+impl @io.BinaryWriterImpl for Collector with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Collector with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for Collector
+
+///|
 async test "the async writer produces the octets of the sync writer" {
   let values = @text.read_ion_datagram(tricky)
-  let compact = { bytes: Bytes::new(0), }
+  let compact = { bytes: b"", }
   @stream.write_all(compact, values)
   assert_eq(compact.bytes, @utf8.encode(@text.write_all(values)))
-  let pretty = { bytes: Bytes::new(0), }
+  let pretty = { bytes: b"", }
   @stream.write_all(pretty, values, pretty=true)
   assert_eq(pretty.bytes, @utf8.encode(@text.write_all_pretty(values)))
 }
@@ -213,7 +236,7 @@ async test "the async writer produces the octets of the sync writer" {
 ///|
 async test "a text writer writes one value at a time" {
   let values = @text.read_ion_datagram("1 [2] {a: 3} 'a b' \"é\"")
-  let collector = { bytes: Bytes::new(0), }
+  let collector = { bytes: b"", }
   let writer = @stream.TextWriter::new(collector)
   for value in values {
     writer.write(value)
@@ -225,7 +248,7 @@ async test "a text writer writes one value at a time" {
 async test "the async writer round-trips through the async reader" {
   let values = @text.read_ion_datagram(tricky)
   for pretty in [false, true] {
-    let collector = { bytes: Bytes::new(0), }
+    let collector = { bytes: b"", }
     @stream.write_all(collector, values, pretty~)
     let read_back = read_all(
       @stream.TextReader::new(reader_of(collector.bytes, chunk=3)),
@@ -242,7 +265,7 @@ async test "text streams retain unknown imported identity across contexts" {
   let input = "$ion_symbol_table::{imports:[{name:\"a\",max_id:2}]} $10::{$11:[$10]} $ion_1_0 $ion_symbol_table::{symbols:[null]} $10 $ion_symbol_table::{imports:[{name:\"b\",max_id:2}]} $10::{$11:$10} $ion_symbol_table::{imports:[{name:\"a\",version:2,max_id:2}]} $10::{$11:$10}"
   let values = @text.read_ion_datagram(input)
   for pretty in [false, true] {
-    let collector = { bytes: Bytes::new(0), }
+    let collector = { bytes: b"", }
     @stream.write_all(collector, values, pretty~)
     for chunk in [1, 4096] {
       for bytes in [@utf8.encode(input), collector.bytes] {

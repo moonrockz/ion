@@ -4,7 +4,7 @@
 /// A writer that encodes Ion values as UTF-8 text to an async byte sink, one
 /// value per line, as each value is written.
 struct TextWriter {
-  sink : &@io.Writer
+  sink : &@io.BinaryWriter
   pretty : Bool
   mut first : Bool
   /// The highest symbol ID reserved with unknown text so far.
@@ -14,7 +14,7 @@ struct TextWriter {
 ///|
 /// A writer to `sink`, writing compact text, or indented text when `pretty`.
 pub fn TextWriter::new(
-  sink : &@io.Writer,
+  sink : &@io.BinaryWriter,
   pretty~ : Bool = false,
 ) -> TextWriter {
   { sink, pretty, first: true, reserved: 9, }
@@ -51,7 +51,7 @@ pub async fn TextWriter::write(
 ///
 /// A buffered writer is flushed by its owner, not here.
 pub async fn write_all(
-  writer : &@io.Writer,
+  writer : &@io.BinaryWriter,
   values : Array[@ion.IonValue],
   pretty~ : Bool = false,
 ) -> Unit {

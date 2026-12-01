@@ -16,7 +16,7 @@ pub(all) suberror IonError {
   FuelExhausted(
     budget~ : Budget,
     operation~ : FuelOperation,
-    location~ : FuelLocation
+    location~ : FuelLocation,
   )
 }
 

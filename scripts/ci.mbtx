@@ -1,18 +1,17 @@
 ----
 import {
-  "moonbitlang/async@0.22.4",
-  "moonbitlang/async@0.22.4/process",
-  "moonbitlang/async@0.22.4/fs",
-  "moonbitlang/async@0.22.4/stdio",
-  "moonbitlang/x@0.5.7/sys",
-  "moonbitlang/x@0.5.7/crypto",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/x@0.5.9/crypto",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/bigint",
-  "moonrockz/moonspec@0.12.0/async" @moonspec,
-  "moonrockz/expect@0.6.1",
+  "moonrockz/moonspec@0.13.0/async" @moonspec,
+  "moonrockz/expect@0.8.0",
 }
 ----
 
@@ -297,7 +296,7 @@ enum BaselineStep[T] {
     String,
     WorkflowRun,
     Artifact,
-    (Result[ReportFile, String]) -> BaselineStep[T]
+    (Result[ReportFile, String]) -> BaselineStep[T],
   )
   Done(Baseline[T])
 }
@@ -1583,14 +1582,14 @@ fn artifacts_endpoint(repository : String, run_id : Int64) -> String {
 ///|
 async fn gh_api(endpoint : String) -> Result[Json, String] {
   let output = @async.with_timeout_opt(request_timeout_ms, async fn() {
-    @process.collect_output("gh", ["api", "--allow-escape-sequences", endpoint])
+    collect_output("gh", ["api", "--allow-escape-sequences", endpoint])
   }) catch {
     _ => return Err(github_api_unavailable)
   }
   match output {
     None => Err("gh api timed out after 30 seconds")
     Some((0, stdout, _)) =>
-      try @json.parse(stdout.text()) catch {
+      try @json.parse(@utf8.decode(stdout)) catch {
         _ => Err("the GitHub API returned invalid JSON")
       } noraise {
         json => Ok(json)
@@ -1608,7 +1607,7 @@ async fn download_into(
   report_file : String,
 ) -> Result[ReportFile, String] {
   let output = @async.with_timeout_opt(request_timeout_ms, async fn() {
-    @process.collect_output("gh", [
+    collect_output("gh", [
       "run",
       "download",
       run.id.to_string(),
@@ -1631,7 +1630,7 @@ async fn download_into(
       } else if @fs.file_size(path) > max_report_bytes {
         Ok(TooLarge)
       } else {
-        Ok(Contents(@fs.read_file(path).binary()))
+        Ok(Contents(@fs.read_binary(path)))
       }
     }
     Some(_) => Err(github_api_unavailable)
@@ -1653,7 +1652,7 @@ async fn download_report(
   let result = download_into(dir, repository, run, artifact, report_file) catch {
     error => Err("cannot read the artifact: \{error}")
   }
-  @fs.rmdir(dir, recursive=true) catch {
+  @fs.remove(dir, recursive=true) catch {
     _ => ()
   }
   result
@@ -1692,15 +1691,13 @@ async fn git_revision(dir : String) -> String? {
   if !@fs.exists(dir + "/.git") {
     return None
   }
-  let (code, stdout, _) = @process.collect_output("git", [
-    "-C", dir, "rev-parse", "HEAD",
-  ]) catch {
+  let (code, stdout, _) = collect_output("git", ["-C", dir, "rev-parse", "HEAD"]) catch {
     _ => return None
   }
   if code != 0 {
     return None
   }
-  let text = stdout.text() catch { _ => return None }
+  let text = @utf8.decode(stdout) catch { _ => return None }
   Some(text.trim().to_owned())
 }
 
@@ -1709,9 +1706,7 @@ async fn file_sha256(path : String) -> String? {
   if !@fs.exists(path) {
     return None
   }
-  Some(
-    @crypto.bytes_to_hex_string(@crypto.sha256(@fs.read_file(path).binary())),
-  )
+  Some(@crypto.bytes_to_hex_string(@crypto.sha256(@fs.read_binary(path))))
 }
 
 ///|
@@ -1720,10 +1715,10 @@ async fn platform_system() -> String {
   if @env.get_env_var("OS") is Some("Windows_NT") {
     return "Windows"
   }
-  let (code, stdout, _) = @process.collect_output("uname", ["-s"]) catch {
+  let (code, stdout, _) = collect_output("uname", ["-s"]) catch {
     _ => return "unknown"
   }
-  let text = stdout.text() catch { _ => return "unknown" }
+  let text = @utf8.decode(stdout) catch { _ => return "unknown" }
   if code == 0 {
     text.trim().to_owned()
   } else {
@@ -1753,40 +1748,44 @@ fn non_empty_env(name : String) -> String? {
 /// the log file as the output arrives.
 async fn tee(command : Command, log_path : String) -> Int32 {
   if parent_dir(log_path) is Some(dir) {
-    @fs.mkdir(dir, recursive=true, allow_exist=true)
+    @fs.mkdir(dir, recursive=true, allow_existing=true)
   }
   let log = @fs.open(log_path, mode=WriteOnly, create_mode=CreateOrTruncate)
   defer log.close()
   let (reader, output) = @process.read_from_process()
   defer reader.close()
+  let mut code = 0
   @async.with_task_group(group => {
     let process = @process.spawn(
       group,
       command.program,
       command.args,
-      stdout=output,
-      stderr=output,
+      stdout=Shared(output),
+      stderr=Shared(output),
     )
-    while reader.read_some() is Some(chunk) {
+    // The child holds its own copy; close ours so the reader sees the end.
+    output.close()
+    while reader.read() is Some(chunk) {
       @stdio.stdout.write(chunk)
       log.write(chunk)
     }
-    process.wait()
+    code = process.wait()
   })
+  code
 }
 
 ///|
 async fn run_test(options : TestOptions) -> Int32 {
   let plan = test_plan(options)
   for command in plan.prepare {
-    let code = @process.run(command.program, command.args)
+    let code = @process.run(command.program, command.args).exit_code
     if code != 0 {
       return code
     }
   }
   let code = tee(plan.run, options.log)
   if non_empty_env("GITHUB_OUTPUT") is Some(path) {
-    @fs.write_file(
+    @fs.write_text(
       path,
       github_output(code),
       append=true,
@@ -1799,7 +1798,7 @@ async fn run_test(options : TestOptions) -> Int32 {
 ///|
 async fn run_conformance(options : ConformanceOptions) -> Int32 {
   let log = if @fs.exists(options.log) {
-    @utf8.decode_lossy(@fs.read_file(options.log).binary())
+    @utf8.decode_lossy(@fs.read_binary(options.log))
   } else {
     ""
   }
@@ -1823,20 +1822,20 @@ async fn run_conformance(options : ConformanceOptions) -> Int32 {
   }
   let report = { ..report, comparison: Some(compare_report(report, baseline)), }
   let markdown = render_markdown(report)
-  @fs.mkdir(options.output_dir, recursive=true, allow_exist=true)
-  @fs.write_file(
+  @fs.mkdir(options.output_dir, recursive=true, allow_existing=true)
+  @fs.write_text(
     options.output_dir + "/conformance.json",
     python_json(report.to_json()) + "\n",
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     options.output_dir + "/conformance.md",
     markdown,
     create_mode=CreateOrTruncate,
   )
   match non_empty_env("GITHUB_STEP_SUMMARY") {
     Some(path) =>
-      @fs.write_file(path, markdown, append=true, create_mode=OpenOrCreate)
+      @fs.write_text(path, markdown, append=true, create_mode=OpenOrCreate)
     None => println(markdown)
   }
   match report.status {
@@ -3561,7 +3560,7 @@ async fn bench_command(
   combined~ : Bool = false,
 ) -> String raise BenchFailure {
   let output = @async.with_timeout_opt(bench_timeout_ms, async fn() {
-    @process.collect_output(command.program, command.args)
+    collect_output(command.program, command.args)
   }) catch {
     error => raise BenchFailure("\{command.program}: \{error}")
   }
@@ -3570,8 +3569,8 @@ async fn bench_command(
       "Command '\{command.to_string()}' timed out after 180 seconds",
     )
   }
-  let out = @utf8.decode_lossy(stdout.binary())
-  let err = @utf8.decode_lossy(stderr.binary())
+  let out = @utf8.decode_lossy(stdout)
+  let err = @utf8.decode_lossy(stderr)
   if code != 0 {
     raise BenchFailure(err)
   }
@@ -3584,16 +3583,14 @@ async fn bench_command(
 
 ///|
 /// Stop a timed-out `time` process together with the command that it runs.
-/// The default handler signals only `time`, and its child then keeps
-/// running. Kill the children first: after `time` exits, they belong to
-/// init and `pkill -P` no longer finds them.
-fn stop_with_children() -> @process.CancellationHandler {
-  pid => {
-    let _ = @process.run("pkill", ["-KILL", "-P", pid.to_string()]) catch {
+/// Killing `time` alone leaves its child running. Kill the children first:
+/// after `time` exits, they belong to init and `pkill -P` no longer finds
+/// them.
+async fn stop_with_children(process : @process.Process) -> Unit {
+  let _ = @process.run("pkill", ["-KILL", "-P", process.pid.to_string()]).exit_code catch {
       _ => 1
     }
-    (@process.hard_cancel().0)(pid)
-  }
+  process.cancel()
 }
 
 ///|
@@ -3601,7 +3598,7 @@ fn stop_with_children() -> @process.CancellationHandler {
 /// and stdout discarded. Elapsed time has millisecond resolution.
 async fn measure_cli(cli : Command, source : String) -> CliSample {
   let dir = @fs.tmpdir(prefix="ion-cli-rss-")
-  defer (@fs.rmdir(dir, recursive=true) catch { _ => () })
+  defer (@fs.remove(dir, recursive=true) catch { _ => () })
   measure_cli_in(dir, cli, source)
 }
 
@@ -3617,15 +3614,21 @@ async fn measure_cli_in(
   let darwin = platform_system() == "Darwin"
   let timed = timed_command(darwin, cli, stats)
   let start = @async.now()
-  let code = @async.with_timeout_opt(timeout_ms, async fn() {
-    @process.run(
+  let mut code = None
+  @async.with_task_group(group => {
+    let process = @process.spawn(
+      group,
       timed.program,
       timed.args,
-      stdin=@process.redirect_from_file(source),
-      stdout=@process.redirect_to_file("/dev/null"),
-      stderr=@process.redirect_to_file(errors),
-      cancel_handler=stop_with_children(),
+      stdin=FromFile(source),
+      stdout=ToFile("/dev/null"),
+      stderr=ToFile(errors),
+      cancel_handler=@process.hard_cancel(),
     )
+    code = @async.with_timeout_opt(timeout_ms, () => process.wait())
+    if code is None {
+      stop_with_children(process)
+    }
   })
   let elapsed_ms = (@async.now() - start).to_double()
   guard code is Some(code) else {
@@ -3633,7 +3636,7 @@ async fn measure_cli_in(
       "Command '\{timed.to_string()}' timed out after \{duration_text(timeout_ms)}",
     )
   }
-  let diagnostics = @utf8.decode_lossy(@fs.read_file(errors).binary())
+  let diagnostics = @utf8.decode_lossy(@fs.read_binary(errors))
   if code != 0 {
     raise BenchFailure(
       "CLI benchmark failed: " + truncate_chars(diagnostics, 2000),
@@ -3645,7 +3648,7 @@ async fn measure_cli_in(
     }
     rss
   } else {
-    let text = @utf8.decode_lossy(@fs.read_file(stats).binary())
+    let text = @utf8.decode_lossy(@fs.read_binary(stats))
     guard gnu_peak_rss(text) is Some(rss) else {
       raise BenchFailure("system time returned invalid CLI peak RSS")
     }
@@ -3661,7 +3664,7 @@ async fn measure_cli_in(
 /// Measure `ion print -` on the CLI input `samples` times.
 async fn measure_cli_workload(options : BenchOptions) -> CliResult {
   let dir = @fs.tmpdir(prefix="ion-benchmark-")
-  defer (@fs.rmdir(dir, recursive=true) catch { _ => () })
+  defer (@fs.remove(dir, recursive=true) catch { _ => () })
   measure_cli_workload_in(dir, options)
 }
 
@@ -3671,7 +3674,7 @@ async fn measure_cli_workload_in(
   options : BenchOptions,
 ) -> CliResult {
   let source = dir + "/large.ion"
-  @fs.write_file(source, cli_input(options.cli_items))
+  @fs.write_text(source, cli_input(options.cli_items))
   let samples : Array[CliSample] = []
   for _ in 0..<options.samples {
     samples.push(measure_cli(bench_cli, source))
@@ -3702,7 +3705,7 @@ async fn measure_bench(
     { program: "moon", args: ["build", "--target", "native", "--release"], },
     combined=true,
   )
-  @fs.write_file(options.output_dir + "/build.log", build_log)
+  @fs.write_text(options.output_dir + "/build.log", build_log)
   for workload in bench_workloads() {
     let samples : Array[Json] = []
     for _ in 0..<options.samples {
@@ -3728,13 +3731,13 @@ async fn measure_bench(
 ///|
 /// The trimmed stdout of a command that succeeds.
 async fn trimmed_output(program : String, args : Array[String]) -> String? {
-  let (code, stdout, _) = @process.collect_output(program, args) catch {
+  let (code, stdout, _) = collect_output(program, args) catch {
     _ => return None
   }
   if code != 0 {
     return None
   }
-  Some(@utf8.decode_lossy(stdout.binary()).trim().to_owned())
+  Some(@utf8.decode_lossy(stdout).trim().to_owned())
 }
 
 ///|
@@ -3754,7 +3757,7 @@ async fn machine() -> String {
 /// `uname -p`, else the machine name.
 async fn cpu_identifier(machine : String) -> String {
   if @fs.exists("/proc/cpuinfo") {
-    let text = @utf8.decode_lossy(@fs.read_file("/proc/cpuinfo").binary())
+    let text = @utf8.decode_lossy(@fs.read_binary("/proc/cpuinfo"))
     if cpu_from_cpuinfo(text) is Some(cpu) {
       return cpu
     }
@@ -3767,7 +3770,7 @@ async fn cpu_identifier(machine : String) -> String {
 
 ///|
 async fn run_bench(options : BenchOptions) -> Int32 {
-  @fs.mkdir(options.output_dir, recursive=true, allow_exist=true)
+  @fs.mkdir(options.output_dir, recursive=true, allow_existing=true)
   let commit = match non_empty_env("GITHUB_SHA") {
     Some(sha) => sha
     None =>
@@ -3811,19 +3814,19 @@ async fn run_bench(options : BenchOptions) -> Int32 {
   let report = measure_bench(base, options, metrics) catch {
     error => { ..base, metrics, }.fail(failure_message(error))
   }
-  @fs.write_file(
+  @fs.write_text(
     options.output_dir + "/performance.json",
     python_json(report.to_json()) + "\n",
     create_mode=CreateOrTruncate,
   )
   let summary = render_bench(report)
-  @fs.write_file(
+  @fs.write_text(
     options.output_dir + "/performance.md",
     summary,
     create_mode=CreateOrTruncate,
   )
   if non_empty_env("GITHUB_STEP_SUMMARY") is Some(path) {
-    @fs.write_file(path, summary, append=true, create_mode=OpenOrCreate)
+    @fs.write_text(path, summary, append=true, create_mode=OpenOrCreate)
   }
   println(summary)
   if report.errors.is_empty() {
@@ -4230,7 +4233,7 @@ async test "measure_cli gives the peak RSS of the command alone and reports its 
   }
   let dir = @fs.tmpdir(prefix="ci-measure-cli-")
   let source = dir + "/input"
-  @fs.write_file(source, "sample")
+  @fs.write_text(source, "sample")
   // The command fails unless its stdin is the input file.
   let sample = measure_cli(
     { program: "/bin/sh", args: ["-c", "test \"$(cat)\" = sample"], },
@@ -4249,7 +4252,7 @@ async test "measure_cli gives the peak RSS of the command alone and reports its 
   } noraise {
     sample => fail("expected a CLI failure, got \{Repr(sample)}")
   }
-  @fs.rmdir(dir, recursive=true)
+  @fs.remove(dir, recursive=true)
   @expect.expect(failure.has_prefix("CLI benchmark failed: ")).to_be_true()
   @expect.expect(failure.contains("sample failure")).to_be_true()
 }
@@ -4258,7 +4261,7 @@ async test "measure_cli gives the peak RSS of the command alone and reports its 
 /// True when the process `pid` is still running after about two seconds.
 async fn process_left(pid : String) -> Bool {
   for _ in 0..<20 {
-    let (code, _, _) = @process.collect_output("ps", ["-p", pid])
+    let (code, _, _) = collect_output("ps", ["-p", pid])
     if code != 0 {
       return false
     }
@@ -4275,7 +4278,7 @@ async test "measure_cli stops the command as well as time when it times out" {
   let dir = @fs.tmpdir(prefix="ci-measure-cli-timeout-")
   let source = dir + "/input"
   let pid_file = dir + "/pid"
-  @fs.write_file(source, "")
+  @fs.write_text(source, "")
   // The command records its PID, then becomes a long sleep.
   let command : Command = {
     program: "/bin/sh",
@@ -4288,8 +4291,8 @@ async test "measure_cli stops the command as well as time when it times out" {
   } noraise {
     sample => fail("expected a timeout, got \{Repr(sample)}")
   }
-  let pid = @fs.read_file(pid_file).text().trim().to_owned()
-  @fs.rmdir(dir, recursive=true)
+  let pid = @fs.read_text(pid_file).trim().to_owned()
+  @fs.remove(dir, recursive=true)
   @expect.expect(failure.contains("timed out after 1 second")).to_be_true()
   @expect.expect(process_left(pid)).to_equal(false)
 }
@@ -4314,5 +4317,24 @@ async fn main {
       }
     _ => usage_error("ci.mbtx: unknown command")
   }
-  @sys.exit(code)
+  @env.exit(code)
+}
+
+///|
+/// Run a command to completion and collect its exit code, stdout and stderr.
+async fn collect_output(
+  program : String,
+  args : Array[String],
+  cwd? : StringView,
+  extra_env? : Map[String, String],
+) -> (Int32, Bytes, Bytes) {
+  let result = @process.run(
+    program,
+    args,
+    cwd?,
+    extra_env?,
+    stdout=Collect,
+    stderr=Collect,
+  )
+  (result.exit_code, result.stdout_binary(), result.stderr_binary())
 }

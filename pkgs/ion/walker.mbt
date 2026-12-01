@@ -151,7 +151,7 @@ pub fn ValueWalker::depth(self : ValueWalker) -> Int32 {
 /// The events of a walk over `self`, as an iterator.
 pub fn IonValue::walk(self : IonValue) -> Iter[WalkEvent] {
   let walker = self.walker()
-  Iter::new(() => walker.next())
+  Iter(() => walker.next())
 }
 
 ///|

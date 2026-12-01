@@ -10,10 +10,33 @@ struct Collector {
 }
 
 ///|
-impl @io.Writer for Collector with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Collector with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.bytes = self.bytes + data[offset:offset + len].to_owned()
   len
 }
+
+///|
+impl @io.BinaryWriterImpl for Collector with fn name(_) {
+  "Collector"
+}
+
+///|
+impl @io.BinaryWriterImpl for Collector with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Collector with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for Collector
 
 ///|
 /// An in-memory async reader over `bytes`, delivered in chunks of `chunk`.
@@ -62,7 +85,7 @@ async test "a stream of values is read one at a time" {
 ///|
 async test "the async writer produces the same octets as the sync encoder" {
   let values = @text.read_ion_datagram("1 [2] {a: 3} 'a b' ann::[true]")
-  let collector = { bytes: Bytes::new(0), }
+  let collector = { bytes: b"", }
   @stream.write_all(collector, values)
   assert_eq(collector.bytes, @binary.write_binary(values))
 }
@@ -72,7 +95,7 @@ async test "the async writer round-trips through the async reader" {
   let values = @text.read_ion_datagram(
     "{name: \"ion\", tags: [a, b]} ann::[1, 2] (x y) 'z z'",
   )
-  let collector = { bytes: Bytes::new(0), }
+  let collector = { bytes: b"", }
   @stream.write_all(collector, values)
   let read_back = read_all(
     @stream.BinaryReader::new(reader_of(collector.bytes)),
@@ -98,7 +121,7 @@ async test "a value split across reads is still decoded" {
 
 ///|
 async test "an empty stream yields no values" {
-  let reader = @stream.BinaryReader::new(reader_of(Bytes::new(0)))
+  let reader = @stream.BinaryReader::new(reader_of(b""))
   assert_eq(read_all(reader).length(), 0)
 }
 
@@ -148,7 +171,7 @@ async test "a large value and many small ones arrive in small reads" {
 ///|
 /// The octets a `BinaryWriter` writes for `values`, one value at a time.
 async fn write_one_at_a_time(values : Array[@ion.IonValue]) -> Bytes {
-  let collector = { bytes: Bytes::new(0), }
+  let collector = { bytes: b"", }
   let writer = @stream.BinaryWriter::new(collector)
   for value in values {
     writer.write(value)
@@ -212,7 +235,7 @@ async test "binary streams retain unknown imports and local gaps across resets" 
   let values = @text.read_ion_datagram(
     "$ion_symbol_table::{imports:[{name:\"a\",max_id:2}]} $10::{$11:[$10]} $ion_1_0 $ion_symbol_table::{symbols:[null]} $10 $ion_symbol_table::{imports:[{name:\"b\",max_id:2}]} $10::{$11:$10}",
   )
-  let collector = { bytes: Bytes::new(0), }
+  let collector = { bytes: b"", }
   @stream.write_all(collector, values)
   for bytes in [collector.bytes, write_one_at_a_time(values)] {
     for chunk in [1, 4096] {

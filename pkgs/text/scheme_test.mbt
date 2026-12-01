@@ -202,7 +202,7 @@ let sample_names : Array[String] = [
 /// A generator of Scheme-like S-expressions, nested up to `depth`.
 fn sample_gen(depth : Int32) -> @quickcheck.Generator[SampleExpr] {
   let atoms = @quickcheck.one_of([
-    @quickcheck.int_range(-1000, 1000).map(n => {
+    @quickcheck.int_range(-1000, 1000, inclusive=false).map(n => {
       SampleExpr::Number(BigInt::from_int(n))
     }),
     @quickcheck.elements(sample_names).map(name => SampleExpr::Identifier(name)),

@@ -16,7 +16,7 @@ struct BinaryEventReader {
 /// `DocumentStart` are requested. `prefix` is consumed before the source.
 /// `catalog` supplies the shared symbol tables that local tables import.
 pub fn BinaryEventReader::new(
-  source : &@io.Reader,
+  source : &@io.BinaryReader,
   prefix~ : Bytes = b"",
   catalog~ : @ion.Catalog = @ion.Catalog::new(),
   fuel~ : @ion.Fuel = Unlimited,

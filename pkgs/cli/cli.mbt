@@ -35,9 +35,9 @@ fn describe(error : Error) -> String {
 /// Why `path` could not be opened.
 fn open_failure(path : String, error : Error) -> CliError {
   match error {
-    @os_error.OSError(_, ..) as os_error if os_error.is_ENOENT() =>
+    @os_error.OsError(NotFound, ..) =>
       CliError("\{path}: no such file or directory")
-    @os_error.OSError(_, ..) as os_error if os_error.is_EACCES() =>
+    @os_error.OsError(AccessDenied, ..) =>
       CliError("\{path}: permission denied")
     _ => CliError("\{path}: cannot be opened")
   }
@@ -57,7 +57,7 @@ fn describe_path(path : String) -> String {
 /// A buffered stream the command line writes to. Octets collect in memory
 /// and go to the sink in large writes, since a small write per value is slow.
 priv struct Output {
-  sink : &@io.Writer
+  sink : &@io.BinaryWriter
   buffer : @buffer.Buffer
 }
 
@@ -66,15 +66,38 @@ priv struct Output {
 let flush_size : Int32 = 65536
 
 ///|
-impl @io.Writer for Output with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Output with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.buffer.write_bytesview(data[offset:offset + len])
   len
 }
 
 ///|
+impl @io.BinaryWriterImpl for Output with fn name(_) {
+  "Output"
+}
+
+///|
+impl @io.BinaryWriterImpl for Output with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Output with fn flush_partial_data(self) {
+  self.flush()
+}
+
+///|
+impl @io.BinaryWriter for Output
+
+///|
 /// Write a line of text.
 fn Output::line(self : Output, text : String) -> Unit {
-  self.buffer.write_bytes(@utf8.encode(text))
+  self.buffer.write_bytesview(@utf8.encode(text))
   self.buffer.write_byte(b'\n')
 }
 
@@ -98,7 +121,7 @@ async fn Output::flush(self : Output) -> Unit {
 ///|
 /// The standard streams of one run.
 priv struct Streams {
-  stdin : &@io.Reader
+  stdin : &@io.BinaryReader
   out : Output
   err : Output
   /// The shared symbol tables of the `--catalog` files.
@@ -111,9 +134,9 @@ priv struct Streams {
 /// command fails, and 2 when the arguments do not make a command.
 pub async fn run(
   args : Array[String],
-  stdin : &@io.Reader,
-  stdout : &@io.Writer,
-  stderr : &@io.Writer,
+  stdin : &@io.BinaryReader,
+  stdout : &@io.BinaryWriter,
+  stderr : &@io.BinaryWriter,
 ) -> Int32 {
   let streams : Streams = {
     stdin,
@@ -395,16 +418,15 @@ async fn load_catalog(
 ///|
 /// Read a whole file, or stdin when the path is `-`.
 async fn read_all(streams : Streams, path : String) -> Bytes {
-  let data = if path == "-" {
+  if path == "-" {
     streams.stdin.read_all() catch {
       _ => raise CliError("stdin: cannot be read")
     }
   } else {
-    @async_fs.read_file(path) catch {
+    @async_fs.read_binary(path) catch {
       error => raise open_failure(path, error)
     }
   }
-  data.binary()
 }
 
 ///|
@@ -452,13 +474,13 @@ async fn each_value(
 /// rest of the source.
 async fn each_value_of(
   name : String,
-  source : &@io.Reader,
+  source : &@io.BinaryReader,
   catalog : @core.Catalog,
   visit : async (@core.IonValue) -> Unit,
 ) -> Unit {
-  let mut head = Bytes::new(0)
+  let mut head = b""
   while head.length() < 4 {
-    let chunk = source.read_some() catch {
+    let chunk = source.read() catch {
       _ => raise CliError("\{name}: cannot be read")
     }
     match chunk {

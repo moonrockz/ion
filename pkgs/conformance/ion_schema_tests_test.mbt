@@ -508,7 +508,7 @@ fn Suite::run(self : Suite) -> Unit raise {
           clean = false
           match self.known_failure(id) {
             Some(key) => {
-              used.add(key)
+              used.insert(key)
               known += 1
               details.push("known failure \{id}: \{self.known_failures[key]}")
             }

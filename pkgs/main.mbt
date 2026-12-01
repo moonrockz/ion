@@ -11,6 +11,6 @@ async fn main {
     @stdio.stderr,
   )
   if status != 0 {
-    @sys.exit(status)
+    @env.exit(status)
   }
 }

@@ -1,15 +1,16 @@
 ----
 import {
-  "moonbitlang/async@0.22.4",
-  "moonbitlang/async@0.22.4/process",
-  "moonbitlang/async@0.22.4/fs",
-  "moonbitlang/x@0.5.7/sys",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/types",
   "moonbitlang/core/bigint",
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
-  "moonrockz/moonspec@0.12.0/async" @moonspec,
-  "moonrockz/expect@0.6.1",
+  "moonrockz/moonspec@0.13.0/async" @moonspec,
+  "moonrockz/expect@0.8.0",
 }
 ----
 
@@ -800,6 +801,7 @@ fn platform_name() -> String {
     Linux => "Linux"
     MacOS => "Darwin"
     Windows => "Windows"
+    @types.Platform::.. => "Unknown"
   }
 }
 
@@ -825,11 +827,11 @@ async fn moon_export(
 ) -> Result[String, String] {
   let args = export_args(format, options.target_dir, options.output_dir)
   @async.with_timeout(export_timeout_ms, () => {
-    let (code, stdout, stderr) = @process.collect_output("moon", args)
+    let (code, stdout, stderr) = collect_output("moon", args)
     if code == 0 {
-      Ok(stdout.text())
+      Ok(@utf8.decode(stdout))
     } else {
-      Err(stderr.text())
+      Err(@utf8.decode(stderr))
     }
   }) catch {
     @async.TimeoutError =>
@@ -846,7 +848,7 @@ async fn run_exports(options : SummaryOptions) -> Exports {
   let point_summary = match moon_export(PointSummary, options) {
     Ok(text) =>
       try {
-        @fs.write_file(
+        @fs.write_text(
           PointSummary.output(options.output_dir),
           text,
           create_mode=CreateOrTruncate,
@@ -859,7 +861,7 @@ async fn run_exports(options : SummaryOptions) -> Exports {
   }
   let coveralls = match moon_export(Coveralls, options) {
     Ok(_) =>
-      Ok(@fs.read_file(Coveralls.output(options.output_dir)).text()) catch {
+      Ok(@fs.read_text(Coveralls.output(options.output_dir))) catch {
         error => Err("\{error}")
       }
     Err(detail) => Err(detail)
@@ -881,7 +883,7 @@ async fn run_exports(options : SummaryOptions) -> Exports {
 /// Export the reports, write `coverage.json` and `coverage.md`, and publish
 /// the summary. Returns the exit status: 0 only for a passed report.
 async fn run_summary(options : SummaryOptions, env : Environment) -> Int32 {
-  @fs.mkdir(options.output_dir, recursive=true, allow_exist=true)
+  @fs.mkdir(options.output_dir, recursive=true, allow_existing=true)
   let exports = run_exports(options)
   let coveralls = match exports.coveralls {
     Ok(text) => Some(@json.parse(text)) catch { _ => None }
@@ -901,12 +903,12 @@ async fn run_summary(options : SummaryOptions, env : Environment) -> Int32 {
     name => existing.contains(name),
   )
   let output = (file : String) => "\{options.output_dir}/\{file}"
-  @fs.write_file(
+  @fs.write_text(
     output("coverage.json"),
     summary.json,
     create_mode=CreateOrTruncate,
   )
-  @fs.write_file(
+  @fs.write_text(
     output("coverage.md"),
     summary.markdown,
     create_mode=CreateOrTruncate,
@@ -914,7 +916,7 @@ async fn run_summary(options : SummaryOptions, env : Environment) -> Int32 {
   match
     @env.get_env_var("GITHUB_STEP_SUMMARY").filter(path => !path.is_empty()) {
     Some(path) =>
-      @fs.write_file(
+      @fs.write_text(
         path,
         summary.markdown,
         create_mode=OpenOrCreate,
@@ -929,14 +931,14 @@ async fn run_summary(options : SummaryOptions, env : Environment) -> Int32 {
 /// Run the instrumented wasm tests, then publish their coverage.
 async fn run_tests(env : Environment) -> Int32 {
   let clean = @process.run("moon", [
-    "coverage", "--target-dir", run_target_dir, "clean",
-  ])
+      "coverage", "--target-dir", run_target_dir, "clean",
+    ]).exit_code
   if clean != 0 {
     return clean
   }
   let tests = @process.run("moon", [
-    "test", "--target", "wasm", "--enable-coverage", "--target-dir", run_target_dir,
-  ])
+      "test", "--target", "wasm", "--enable-coverage", "--target-dir", run_target_dir,
+    ]).exit_code
   run_summary(
     {
       test_exit_code: Some(tests),
@@ -958,7 +960,7 @@ async fn main {
       2
     }
   }
-  @sys.exit(status)
+  @env.exit(status)
 }
 
 ///|
@@ -1415,4 +1417,23 @@ test "parse_command rejects bad input" {
     .expect(parse_command(["summary", "--exit-code", "x", "--output-dir", "o"]))
     .to_equal(Err("--exit-code must be an integer or empty, got x"))
   })
+}
+
+///|
+/// Run a command to completion and collect its exit code, stdout and stderr.
+async fn collect_output(
+  program : String,
+  args : Array[String],
+  cwd? : StringView,
+  extra_env? : Map[String, String],
+) -> (Int32, Bytes, Bytes) {
+  let result = @process.run(
+    program,
+    args,
+    cwd?,
+    extra_env?,
+    stdout=Collect,
+    stderr=Collect,
+  )
+  (result.exit_code, result.stdout_binary(), result.stderr_binary())
 }

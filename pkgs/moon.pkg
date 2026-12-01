@@ -2,13 +2,11 @@
 
 import {
   "moonrockz/ion/cli",
-  "moonbitlang/async",
-  "moonbitlang/async/stdio",
+  "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
-  "moonbitlang/x/sys",
 }
 
-// The CLI reads files and stdin through `moonbitlang/async`, which supports
+// The CLI reads files and stdin through `moonbitlang/core/async`, which supports
 // only these targets. The library packages build on every target.
 
 supported_targets = "native+wasm"

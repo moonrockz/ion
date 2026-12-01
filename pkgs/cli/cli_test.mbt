@@ -9,10 +9,33 @@ struct Captured {
 }
 
 ///|
-impl @io.Writer for Captured with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Captured with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.bytes = self.bytes + data[offset:offset + len].to_owned()
   len
 }
+
+///|
+impl @io.BinaryWriterImpl for Captured with fn name(_) {
+  "Captured"
+}
+
+///|
+impl @io.BinaryWriterImpl for Captured with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Captured with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for Captured
 
 ///|
 /// What one run of the command line did.

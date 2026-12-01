@@ -18,7 +18,7 @@ struct TextEventReader {
 /// asked for. `catalog` supplies the shared symbol tables that local symbol
 /// tables import.
 pub fn TextEventReader::new(
-  source : &@io.Reader,
+  source : &@io.BinaryReader,
   catalog~ : @ion.Catalog = @ion.Catalog::new(),
   fuel~ : @ion.Fuel = Unlimited,
 ) -> TextEventReader {

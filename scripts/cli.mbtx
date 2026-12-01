@@ -1,13 +1,12 @@
 ----
 import {
-  "moonbitlang/async@0.22.4",
-  "moonbitlang/async@0.22.4/process",
-  "moonbitlang/async@0.22.4/fs",
-  "moonbitlang/x@0.5.7/sys",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
-  "moonrockz/moonspec@0.12.0/async" @moonspec,
-  "moonrockz/expect@0.6.1",
+  "moonrockz/moonspec@0.13.0/async" @moonspec,
+  "moonrockz/expect@0.8.0",
 }
 ----
 
@@ -70,7 +69,7 @@ enum Check {
     title~ : String,
     args~ : Array[String],
     stdin~ : String?,
-    expect~ : Expect
+    expect~ : Expect,
   )
   /// Print the fixture as Ion binary, print that binary as text, and compare
   /// it with the text print of the fixture.
@@ -172,12 +171,8 @@ fn judge_round_trip(
 async fn run_inherited(command : Command, stdin : String?) -> Int32 {
   match stdin {
     Some(path) =>
-      @process.run(
-        command.program,
-        command.args,
-        stdin=@process.redirect_from_file(path),
-      )
-    None => @process.run(command.program, command.args)
+      @process.run(command.program, command.args, stdin=FromFile(path)).exit_code
+    None => @process.run(command.program, command.args).exit_code
   }
 }
 
@@ -185,23 +180,20 @@ async fn run_inherited(command : Command, stdin : String?) -> Int32 {
 /// The stdout of a command that must succeed.
 async fn output_of(args : Array[String]) -> Bytes {
   let command = ion_command(args)
-  let (code, stdout, stderr) = @process.collect_output(
-    command.program,
-    command.args,
-  )
+  let (code, stdout, stderr) = collect_output(command.program, command.args)
   if judge(args, Succeeds, code) is Err(message) {
-    fail(message + "\n" + @utf8.decode_lossy(stderr.binary()))
+    fail(message + "\n" + @utf8.decode_lossy(stderr))
   }
-  stdout.binary()
+  stdout
 }
 
 ///|
 async fn round_trip(fixture : String) -> Result[Unit, String] {
   let dir = @fs.tmpdir(prefix="ion-cli-smoke-")
-  defer (@fs.rmdir(dir, recursive=true) catch { _ => () })
+  defer (@fs.remove(dir, recursive=true) catch { _ => () })
   let copy = dir + "/sample.10n"
   try {
-    @fs.write_file(copy, output_of(["print", "--binary", fixture]))
+    @fs.write_binary(copy, output_of(["print", "--binary", fixture]))
     let binary = @utf8.decode_lossy(output_of(["print", copy]))
     let text = @utf8.decode_lossy(output_of(["print", fixture]))
     judge_round_trip(fixture, text, binary)
@@ -341,5 +333,24 @@ async fn main {
       2
     }
   }
-  @sys.exit(code)
+  @env.exit(code)
+}
+
+///|
+/// Run a command to completion and collect its exit code, stdout and stderr.
+async fn collect_output(
+  program : String,
+  args : Array[String],
+  cwd? : StringView,
+  extra_env? : Map[String, String],
+) -> (Int32, Bytes, Bytes) {
+  let result = @process.run(
+    program,
+    args,
+    cwd?,
+    extra_env?,
+    stdout=Collect,
+    stderr=Collect,
+  )
+  (result.exit_code, result.stdout_binary(), result.stderr_binary())
 }

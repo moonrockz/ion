@@ -144,11 +144,34 @@ async test "incremental writer sequence errors are recoverable before output" {
 struct BrokenSink {}
 
 ///|
-impl @io.Writer for BrokenSink with fn write_once(_self, _data, offset~, len~) {
+impl @io.BinaryWriterImpl for BrokenSink with fn raw_write_impl(
+  _self,
+  _data,
+  offset~,
+  len~,
+) {
   ignore(offset)
   ignore(len)
   raise @ion.IonError::DataModel("sink failed")
 }
+
+///|
+impl @io.BinaryWriterImpl for BrokenSink with fn name(_) {
+  "BrokenSink"
+}
+
+///|
+impl @io.BinaryWriterImpl for BrokenSink with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for BrokenSink with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for BrokenSink
 
 ///|
 async test "output failure prevents reuse" {
@@ -168,7 +191,7 @@ async test "output failure prevents reuse" {
 
 ///|
 async test "cancellation during output prevents reuse" {
-  let (read, write) = @io.pipe()
+  let (read, write) = @io.memory_pipe()
   defer read.close()
   defer write.close()
   let writer = @stream.IncrementalWriter::new(write)
@@ -186,7 +209,7 @@ async test "cancellation during output prevents reuse" {
 ///|
 async test "concurrent use is rejected while a sink write is pending" {
   @async.with_task_group(async fn(group) {
-    let (read, write) = @io.pipe()
+    let (read, write) = @io.memory_pipe()
     defer read.close()
     defer write.close()
     let writer = @stream.IncrementalWriter::new(write)
@@ -199,7 +222,7 @@ async test "concurrent use is rejected while a sink write is pending" {
     }
     assert_true(rejected)
     let buffer : FixedArray[Byte] = FixedArray::make(4096, 0)
-    assert_true(read.read(buffer) > 0)
+    assert_true(read.read_into(buffer.mut_view()) > 0)
     task.wait()
     writer.finish()
   })

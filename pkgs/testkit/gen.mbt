@@ -96,7 +96,7 @@ fn value_gen(
       @ion.IonValue::symbol,
     )
     let field = tokens.zip_with(child, @ion.Field::from_token)
-    let count = @quickcheck.int_range(0, width + 1)
+    let count = @quickcheck.int_range(0, width + 1, inclusive=false)
     @quickcheck.frequency([
       (3U, scalar_gen(tokens)),
       (
@@ -117,7 +117,7 @@ fn value_gen(
       ),
     ])
   }
-  let annotations = @quickcheck.int_range(0, 3).flat_map(n => {
+  let annotations = @quickcheck.int_range(0, 3, inclusive=false).flat_map(n => {
     tokens.array_with_size(n)
   })
   core.zip_with(annotations, (value, annotations) => {
@@ -132,14 +132,16 @@ fn scalar_gen(
   @quickcheck.one_of([
     @quickcheck.elements(@ion.IonType::all()).map(@ion.IonValue::typed_null),
     @quickcheck.elements([true, false]).map(@ion.IonValue::bool),
-    @quickcheck.int_range(-1000, 1001).map(@ion.IonValue::int),
+    @quickcheck.int_range(-1000, 1001, inclusive=false).map(@ion.IonValue::int),
     @quickcheck.elements(big_ints).map(@ion.IonValue::big_int),
     @quickcheck.elements(float_samples).map(@ion.IonValue::float),
     decimal_gen(),
-    @quickcheck.int_range(0, 6).zip_with(@quickcheck.int_range(0, 10000), (
-      precision,
-      seed,
-    ) => @ion.IonValue::timestamp(timestamp_at(precision, seed))),
+    @quickcheck.int_range(0, 6, inclusive=false).zip_with(
+      @quickcheck.int_range(0, 10000, inclusive=false),
+      (precision, seed) => {
+        @ion.IonValue::timestamp(timestamp_at(precision, seed))
+      },
+    ),
     tokens.map(@ion.IonValue::symbol_token),
     @quickcheck.elements(string_texts).map(@ion.IonValue::string),
     @quickcheck.elements(byte_samples).map(@ion.IonValue::clob),
@@ -150,8 +152,8 @@ fn scalar_gen(
 ///|
 fn decimal_gen() -> @quickcheck.Generator[@ion.IonValue] {
   @quickcheck.one_of([
-    @quickcheck.int_range(-99999, 100000).zip_with(
-      @quickcheck.int_range(-5, 6),
+    @quickcheck.int_range(-99999, 100000, inclusive=false).zip_with(
+      @quickcheck.int_range(-5, 6, inclusive=false),
       (coefficient, exponent) => {
         @ion.IonValue::decimal(
           @ion.Decimal::Decimal(BigInt::from_int(coefficient), exponent),
@@ -223,7 +225,7 @@ pub fn gen_json(
   let scalar = @quickcheck.one_of([
     @quickcheck.pure(Json::null()),
     @quickcheck.elements([true, false]).map(Json::boolean),
-    @quickcheck.int_range(-1000000, 1000001).map(n => {
+    @quickcheck.int_range(-1000000, 1000001, inclusive=false).map(n => {
       Json::number(n.to_double())
     }),
     @quickcheck.elements([0.5, -1.25, 3.0e-7, 1.0e21]).map(n => Json::number(n)),
@@ -233,7 +235,7 @@ pub fn gen_json(
     return scalar
   }
   let child = gen_json(max_depth=max_depth - 1, max_width~)
-  let count = @quickcheck.int_range(0, max_width + 1)
+  let count = @quickcheck.int_range(0, max_width + 1, inclusive=false)
   let entry = @quickcheck.elements(["a", "b", "c", "a b"]).zip(child)
   @quickcheck.frequency([
     (3U, scalar),

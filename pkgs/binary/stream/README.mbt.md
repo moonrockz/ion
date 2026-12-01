@@ -1,8 +1,8 @@
 # Streaming Ion binary (`moonrockz/ion/binary/stream`)
 
-Runs the Ion binary codec over `moonbitlang/async` byte sources and sinks.
+Runs the Ion binary codec over `moonbitlang/core/async` byte sources and sinks.
 
-- `BinaryReader` pulls one `IonValue` at a time from any `&@io.Reader`. Each
+- `BinaryReader` pulls one `IonValue` at a time from any `&@io.BinaryReader`. Each
   value is framed by its own descriptor and length and decoded once it has
   fully arrived, so memory stays proportional to the largest value rather
   than to the stream. Version markers and local symbol tables update the
@@ -11,7 +11,7 @@ Runs the Ion binary codec over `moonbitlang/async` byte sources and sinks.
   readers. It holds one top-level value's events at a time and decodes a
   container in full before emitting its events. `prefix` and `catalog` work
   as they do on `BinaryReader`.
-- `write_all` writes a datagram to any `&@io.Writer`: the version marker, a
+- `write_all` writes a datagram to any `&@io.BinaryWriter`: the version marker, a
   local symbol table when one is needed, and then each value in turn. It
   builds the symbol table from all the values first.
 - `BinaryWriter` writes one value at a time without knowing the values
@@ -25,10 +25,33 @@ struct Sink {
 }
 
 ///|
-impl @io.Writer for Sink with fn write_once(self, data, offset~, len~) {
+impl @io.BinaryWriterImpl for Sink with fn raw_write_impl(
+  self,
+  data,
+  offset~,
+  len~,
+) {
   self.written = self.written + data[offset:offset + len].to_owned()
   len
 }
+
+///|
+impl @io.BinaryWriterImpl for Sink with fn name(_) {
+  "Sink"
+}
+
+///|
+impl @io.BinaryWriterImpl for Sink with fn get_controller(_) {
+  @io.BinaryWriterController()
+}
+
+///|
+impl @io.BinaryWriterImpl for Sink with fn flush_partial_data(_) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for Sink
 
 ///|
 async test "write a datagram and read it back one value at a time" {

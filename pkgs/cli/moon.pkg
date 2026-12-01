@@ -11,9 +11,9 @@ import {
   "moonrockz/ion/text",
   "moonrockz/ion/binary/stream" @binary_stream,
   "moonrockz/ion/text/stream" @text_stream,
-  "moonbitlang/async/fs" @async_fs,
-  "moonbitlang/async/io",
-  "moonbitlang/async/os_error",
+  "moonbitlang/core/async/fs" @async_fs,
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/os_error",
   "moonbitlang/core/argparse",
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
@@ -23,14 +23,14 @@ import {
   "moonrockz/ion/binary",
   "moonrockz/ion/hash",
   "moonrockz/ion/text",
-  "moonbitlang/async",
-  "moonbitlang/async/io",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/x/fs",
   "moonbitlang/core/encoding/utf16",
 } for "test"
 
-// The command line reads files through `moonbitlang/async`, which supports
+// The command line reads files through `moonbitlang/core/async`, which supports
 // only these targets.
 
 supported_targets = "native+wasm"

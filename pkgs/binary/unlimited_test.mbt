@@ -21,7 +21,7 @@ test "binary reading accepts deep values with optional scoped fuel" {
     @ion.IonError::FuelExhausted(
       budget~,
       operation=BinaryRead,
-      location=BinaryOffset(_)
+      location=BinaryOffset(_),
     ) => budget.units() == 2
     _ => false
   } noraise {
